@@ -1,10 +1,11 @@
 [build]
   command = "npm run build"
   publish = "dist"
+  functions = "netlify/functions"
 
 [[redirects]]
-  from = "/api/*"
-  to = "/api/:splat"
+  from = "/api/consultations/analyze"
+  to = "/.netlify/functions/analyze-consultation"
   status = 200
 
 [[redirects]]
