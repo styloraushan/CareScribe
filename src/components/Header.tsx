@@ -23,6 +23,7 @@ interface HeaderProps {
   onReset: () => void;
   clinicName?: string;
   doctorName?: string;
+  logoUrl?: string;
   onLogout?: () => void;
 }
 
@@ -33,6 +34,7 @@ export const Header: React.FC<HeaderProps> = ({
   onReset,
   clinicName,
   doctorName,
+  logoUrl,
   onLogout,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -117,8 +119,12 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Logo */}
             <div className="flex min-w-0 items-center gap-2.5">
 
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/30">
-                <Stethoscope className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/30 overflow-hidden">
+                {logoUrl ? (
+                  <img src={logoUrl} alt={clinicName} className="h-full w-full object-cover" />
+                ) : (
+                  <Stethoscope className="h-5 w-5" />
+                )}
               </div>
 
               <div className="min-w-0">

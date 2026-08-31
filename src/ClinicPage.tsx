@@ -19,6 +19,7 @@ import {
     BarChart,
     Bar,
 } from 'recharts';
+import { ProfileSettings } from './components/ProfileSettings';
 
 const page = (path: string) =>
     ({
@@ -473,6 +474,11 @@ export function ClinicPage({ path }: { path: string }) {
                 </div>
             </main>
         );
+    }
+
+    // Settings page
+    if (path === '/settings') {
+        return <ProfileSettings />;
     }
 
     const item = page(path);

@@ -9,6 +9,7 @@ import {
   Users,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+
 export function ClinicSidebar() {
   const active = window.location.pathname;
   const go = (path: string) => window.location.assign(path);

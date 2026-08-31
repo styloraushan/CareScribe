@@ -22,6 +22,7 @@ export function WorkspaceHeader() {
     doctor: '',
     specialization: '',
     city: '',
+    logoUrl: '',
   });
 
   const [open, setOpen] = useState(false);
@@ -50,7 +51,7 @@ export function WorkspaceHeader() {
 
         supabase
           .from('clinic_members')
-          .select('clinics(name,specialization,city)')
+          .select('clinics(name,specialization,city,logo_url)')
           .eq('user_id', user.id)
           .limit(1)
           .single(),
@@ -60,7 +61,20 @@ export function WorkspaceHeader() {
         name?: string;
         specialization?: string;
         city?: string;
+        logo_url?: string;
       } | null;
+
+      let logoUrl = '';
+      if (clinic?.logo_url) {
+        try {
+          const { data } = await supabase!.storage
+            .from('clinic-logos')
+            .createSignedUrl(clinic.logo_url, 3600);
+          logoUrl = data?.signedUrl || '';
+        } catch (err) {
+          console.error('Failed to get signed URL for logo:', err);
+        }
+      }
 
       setWorkspace({
         clinic: clinic?.name || 'CareScribe',
@@ -70,6 +84,7 @@ export function WorkspaceHeader() {
           '',
         specialization: clinic?.specialization || '',
         city: clinic?.city || '',
+        logoUrl,
       });
     };
 
@@ -188,9 +203,17 @@ export function WorkspaceHeader() {
             onClick={() => go('/dashboard')}
             className="flex min-w-0 items-center gap-2"
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-600 text-white shadow-sm">
-              <Stethoscope size={20} />
-            </span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm overflow-hidden">
+  {workspace.logoUrl ? (
+    <img
+      src={workspace.logoUrl}
+      alt={workspace.clinic}
+      className="h-full w-full object-cover"
+    />
+  ) : (
+    <Stethoscope size={20} />
+  )}
+</span>
 
             <div className="min-w-0 text-left">
               <div className="flex items-center gap-2">
@@ -310,8 +333,39 @@ export function WorkspaceHeader() {
         }`}
       >
 
+        {/* Menu Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+
+          <div className="flex items-center gap-2">
+
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white">
+              <Stethoscope size={19} />
+            </div>
+
+            <div>
+              <p className="text-sm font-extrabold text-slate-900">
+                {workspace.clinic || 'CareScribe'}
+              </p>
+
+              <p className="text-[10px] text-slate-500">
+                Your clinic's AI scribe
+              </p>
+            </div>
+
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenu(false)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+          >
+            <X size={18} />
+          </button>
+
+        </div>
+
         {/* Navigation */}
-        <nav className="space-y-1">
+        <nav className="mt-5 space-y-1">
 
           {navItem(
             '/dashboard',

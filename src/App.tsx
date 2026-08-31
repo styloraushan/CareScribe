@@ -17,6 +17,7 @@ import { PrescriptionEditor } from './components/PrescriptionEditor';
 import { FinalReview } from './components/FinalReview';
 import { ToastNotification, ToastMessage } from './components/ToastNotification';
 import { ProcessingAnimation } from './components/ProcessingAnimation';
+import { AppLoadingSkeleton } from './components/AppLoadingSkeleton';
 import { analyzeConsultation } from './lib/consultation';
 import { supabase } from './lib/supabase';
 import { ClinicSidebar } from './components/ClinicSidebar';
@@ -29,7 +30,8 @@ export default function App() {
   const [completedSteps, setCompletedSteps] = useState<StepId[]>([]);
   const [audioDuration, setAudioDuration] = useState<number>(165);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [workspace, setWorkspace] = useState({ clinicName: '', doctorName: '' });
+  const [isAppLoading, setIsAppLoading] = useState(true);
+  const [workspace, setWorkspace] = useState({ clinicName: '', doctorName: '', logoUrl: '' });
 
   useEffect(() => {
     const saved = sessionStorage.getItem('CareScribe_selected_patient');
@@ -41,14 +43,27 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     const loadWorkspace = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const [{ data: profile }, { data: membership }] = await Promise.all([
-        supabase.from('profiles').select('full_name').eq('id', user.id).single(),
-        supabase.from('clinic_members').select('clinics(name)').eq('user_id', user.id).limit(1).single(),
-      ]);
-      const clinic = membership?.clinics as unknown as { name: string } | null;
-      setWorkspace({ clinicName: clinic?.name || '', doctorName: profile?.full_name || user.user_metadata?.full_name || '' });
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const [{ data: profile }, { data: membership }] = await Promise.all([
+          supabase.from('profiles').select('full_name').eq('id', user.id).single(),
+          supabase.from('clinic_members').select('clinics(name, logo_url)').eq('user_id', user.id).limit(1).single(),
+        ]);
+        const clinic = membership?.clinics as unknown as { name: string; logo_url?: string } | null;
+        let logoUrl = '';
+        if (clinic?.logo_url) {
+          try {
+            const { data } = await supabase.storage.from('clinic-logos').createSignedUrl(clinic.logo_url, 3600);
+            logoUrl = data?.signedUrl || '';
+          } catch (err) {
+            console.error('Failed to get signed URL for logo:', err);
+          }
+        }
+        setWorkspace({ clinicName: clinic?.name || '', doctorName: profile?.full_name || user.user_metadata?.full_name || '', logoUrl });
+      } finally {
+        setIsAppLoading(false);
+      }
     };
     loadWorkspace();
   }, []);
@@ -235,6 +250,10 @@ export default function App() {
     addToast('success', 'Consultation Completed', 'Transmitted to EHR and pharmacy.');
   };
 
+  if (isAppLoading) {
+    return <AppLoadingSkeleton />;
+  }
+
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex font-sans">
       <ClinicSidebar />
@@ -247,6 +266,7 @@ export default function App() {
         onReset={handleReset}
         clinicName={workspace.clinicName}
         doctorName={workspace.doctorName}
+        logoUrl={workspace.logoUrl}
         onLogout={handleLogout}
       />
 
