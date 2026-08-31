@@ -1,11 +1,18 @@
+@"
 node_modules/
-build/
 dist/
+build/
 coverage/
-.DS_Store
-*.log
 
 .env
 .env.local
 .env.*
 !.env.example
+
+*.log
+.DS_Store
+Thumbs.db
+
+.vscode/
+.idea/
+"@ | Set-Content .gitignore
