@@ -1,0 +1,6 @@
+{
+  "name": "CareScribe AI Scribe",
+  "description": "Production-quality AI Medical Scribe clinical documentation workspace transforming consultation audio into structured SOAP notes and prescriptions.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
