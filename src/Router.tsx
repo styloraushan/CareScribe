@@ -462,7 +462,7 @@ function Landing() {
 
     {/* Testimonial Section */}
     <motion.section className="px-4 sm:px-6 lg:px-8 py-12 md:py-16 bg-slate-50" initial={{opacity:0}} whileInView={{opacity:1}} transition={{duration:0.8}} viewport={{once:true}}>
-      <div className="max-w-3xl mx-auto text-center"><Quote className="w-12 h-12 text-blue-600 mx-auto mb-6 opacity-50"/><p className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">"Before this, I was spending 45 minutes after clinic just writing notes. Now I finish the same documentation in 5 minutes while the patient is still in the room. It's genuinely changed how I practice."</p><div className="flex items-center justify-center gap-4"><div className="w-12 h-12 rounded-full bg-blue-600"/><div className="text-left"><p className="font-bold text-slate-900">Dr. Radhika Mehta</p><p className="text-sm text-slate-600">General Physician · Pune</p></div></div></div>
+      <div className="max-w-3xl mx-auto text-center"><Quote className="w-12 h-12 text-blue-600 mx-auto mb-6 opacity-50"/><p className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">"Before this, I was spending 45 minutes after clinic just writing notes. Now I finish the same documentation in 5 minutes while the patient is still in the room. It's genuinely changed how I practice."</p><div className="flex items-center justify-center gap-4"><div className="w-12 h-12 rounded-full bg-blue-600"/><div className="text-left"><p className="font-bold text-slate-900">Dr. Ramesh</p><p className="text-sm text-slate-600">General Physician · Patna</p></div></div></div>
     </motion.section>
 
     {/* Designed for Clinics Section */}
