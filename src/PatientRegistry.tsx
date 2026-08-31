@@ -1,12 +1,37 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Plus, Search, QrCode, Stethoscope } from 'lucide-react';
 import { supabase } from './lib/supabase';
-type Patient = { id: string; full_name: string; phone: string; gender: string | null; created_at: string };
+type Patient = { id: string; full_name: string; phone: string; gender: string | null;  date_of_birth: string | null; created_at: string };
 export function PatientRegistry() {
  const [patients,setPatients]=useState<Patient[]>([]); const [q,setQ]=useState(''); const [show,setShow]=useState(false);
- const load=async()=>{const {data}=await supabase!.from('patients').select('id,full_name,phone,gender,created_at').order('created_at',{ascending:false});setPatients(data||[])}; useEffect(()=>{load()},[]);
+ const load=async()=>{const {data}=await supabase!.from('patients').select('id,full_name,phone,gender,date_of_birth,created_at').order('created_at',{ascending:false});setPatients(data||[])}; useEffect(()=>{load()},[]);
  const start=(p:Patient)=>{sessionStorage.setItem('CareScribe_selected_patient',JSON.stringify(p));window.location.assign('/app')};
- const add=async(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();const f=new FormData(e.currentTarget);const {data:{user}}=await supabase!.auth.getUser();const {data:m}=await supabase!.from('clinic_members').select('clinic_id').eq('user_id',user!.id).single();await supabase!.from('patients').insert({clinic_id:m!.clinic_id,full_name:String(f.get('name')),phone:String(f.get('phone')),gender:String(f.get('gender'))||null});setShow(false);load()};
+ const add = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    const f = new FormData(e.currentTarget);
+
+    const {
+        data: { user },
+    } = await supabase!.auth.getUser();
+
+    const { data: m } = await supabase!
+        .from('clinic_members')
+        .select('clinic_id')
+        .eq('user_id', user!.id)
+        .single();
+
+    await supabase!.from('patients').insert({
+        clinic_id: m!.clinic_id,
+        full_name: String(f.get('name')),
+        phone: String(f.get('phone')),
+        date_of_birth: String(f.get('date_of_birth')),
+        gender: String(f.get('gender')) || null,
+    });
+
+    setShow(false);
+    load();
+};
  const rows=patients.filter(p=>`${p.full_name} ${p.phone}`.toLowerCase().includes(q.toLowerCase()));
  return (
     <main className="min-h-screen bg-slate-50">
@@ -132,6 +157,8 @@ export function PatientRegistry() {
                                 <th className="px-5 py-3.5">Patient</th>
                                 <th className="px-5 py-3.5">Phone</th>
                                 <th className="px-5 py-3.5">Gender</th>
+                                  <th className="px-5 py-3.5">date_of_birth</th>
+                                    <th className="px-5 py-3.5">age</th>
                                 <th className="px-5 py-3.5 text-right">Action</th>
                             </tr>
                         </thead>
@@ -175,6 +202,35 @@ export function PatientRegistry() {
                                         </span>
                                     </td>
 
+
+                                       <td className="px-5 py-4">
+                                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                                            {p.date_of_birth || 'Not specified'}
+                                        </span>
+                                    </td>
+<td className="px-5 py-4">
+    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+        {p.date_of_birth
+            ? (() => {
+                const dob = new Date(p.date_of_birth);
+                const today = new Date();
+
+                let age = today.getFullYear() - dob.getFullYear();
+
+                const hasHadBirthday =
+                    today.getMonth() > dob.getMonth() ||
+                    (today.getMonth() === dob.getMonth() &&
+                        today.getDate() >= dob.getDate());
+
+                if (!hasHadBirthday) {
+                    age--;
+                }
+
+                return `${age} years`;
+            })()
+            : 'Not specified'}
+    </span>
+</td>
                                     <td className="px-5 py-4 text-right">
                                         <button
                                             onClick={() => start(p)}
@@ -327,6 +383,19 @@ export function PatientRegistry() {
                                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                                 />
                             </div>
+
+                            <div>
+    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+        Date of birth
+    </label>
+
+    <input
+        required
+        type="date"
+        name="date_of_birth"
+        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+    />
+</div>
 
                             <div>
                                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
