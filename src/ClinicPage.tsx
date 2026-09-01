@@ -7,6 +7,8 @@ import {
     Clock3,
     CheckCircle2,
     ArrowUpRight,
+    CalendarDays,
+    ClipboardList,
 } from 'lucide-react';
 import {
     ResponsiveContainer,
@@ -20,6 +22,8 @@ import {
     Bar,
 } from 'recharts';
 import { ProfileSettings } from './components/ProfileSettings';
+import { useEffect, useState } from 'react';
+import { supabase } from './lib/supabase';
 
 const page = (path: string) =>
     ({
@@ -40,23 +44,203 @@ const page = (path: string) =>
         ],
     } as const)[path];
 
-const consultationData = [
-    { day: 'Mon', consultations: 8 },
-    { day: 'Tue', consultations: 12 },
-    { day: 'Wed', consultations: 10 },
-    { day: 'Thu', consultations: 15 },
-    { day: 'Fri', consultations: 13 },
-    { day: 'Sat', consultations: 9 },
-    { day: 'Sun', consultations: 5 },
-];
+interface ConsultationData {
+    day: string;
+    consultations: number;
+}
 
-const documentationData = [
-    { name: 'Completed', value: 72 },
-    { name: 'AI Review', value: 18 },
-    { name: 'Draft', value: 10 },
-];
+interface DocumentationData {
+    name: string;
+    value: number;
+}
+
+interface DashboardStats {
+    totalPatients: number;
+    thisWeekConsultations: number;
+    aiDrafts: number;
+    completedRate: number;
+    todayAppointments: number;
+    pendingPrescriptions: number;
+    consultationData: ConsultationData[];
+    documentationData: DocumentationData[];
+    recentActivity: Array<{ id: string; message: string; patient: string; time: string; type: string }>;
+    upcomingAppointments: Array<{ id: string; patientName: string; time: string; type: string; status: string }>;
+}
 
 export function ClinicPage({ path }: { path: string }) {
+    const [stats, setStats] = useState<DashboardStats>({
+        totalPatients: 0,
+        thisWeekConsultations: 0,
+        aiDrafts: 0,
+        completedRate: 0,
+        todayAppointments: 0,
+        pendingPrescriptions: 0,
+        consultationData: [],
+        documentationData: [],
+        recentActivity: [],
+        upcomingAppointments: [],
+    });
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (path === '/dashboard') {
+            loadDashboardData();
+        }
+    }, [path]);
+
+    const loadDashboardData = async () => {
+        if (!supabase) {
+            setLoading(false);
+            return;
+        }
+
+        try {
+            setLoading(true);
+
+            // Get user's clinic
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
+            const { data: membership } = await supabase
+                .from('clinic_members')
+                .select('clinic_id')
+                .eq('user_id', user.id)
+                .limit(1)
+                .single();
+
+            if (!membership?.clinic_id) return;
+
+            const clinicId = membership.clinic_id;
+
+            // Fetch total patients
+            const { data: patients, count: totalPatients } = await supabase
+                .from('patients')
+                .select('id', { count: 'exact' })
+                .eq('clinic_id', clinicId);
+
+            // Fetch consultations from this week
+            const today = new Date();
+            const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+            const { data: consultations } = await supabase
+                .from('consultations')
+                .select('id, consultation_date, status')
+                .eq('clinic_id', clinicId)
+                .gte('consultation_date', weekAgo.toISOString());
+
+            const { data: appointments } = await supabase
+                .from('appointments')
+                .select('id, appointment_date, appointment_time, status, appointment_type, patients(full_name)')
+                .eq('clinic_id', clinicId)
+                .gte('appointment_date', new Date().toISOString().slice(0, 10))
+                .order('appointment_date', { ascending: true })
+                .order('appointment_time', { ascending: true });
+
+            const { data: pendingPrescriptionsData, count: pendingPrescriptionsCount } = await supabase
+                .from('prescriptions')
+                .select('id', { count: 'exact' })
+                .eq('clinic_id', clinicId)
+                .eq('status', 'Draft');
+
+            // Calculate consultation activity by day
+            const consultationByDay: Record<string, number> = {
+                Mon: 0,
+                Tue: 0,
+                Wed: 0,
+                Thu: 0,
+                Fri: 0,
+                Sat: 0,
+                Sun: 0,
+            };
+
+            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+            consultations?.forEach((c) => {
+                if (c.consultation_date) {
+                    const date = new Date(c.consultation_date);
+                    const day = dayNames[date.getDay()];
+                    consultationByDay[day] = (consultationByDay[day] || 0) + 1;
+                }
+            });
+
+            const consultationData = dayNames.map((day) => ({
+                day,
+                consultations: consultationByDay[day] || 0,
+            }));
+
+            // Calculate documentation status
+            const completed = consultations?.filter((c) => c.status === 'completed').length || 0;
+            const aiReview = consultations?.filter((c) => c.status === 'pending' || c.status === 'ai_review').length || 0;
+            const draft = consultations?.filter((c) => c.status === 'draft').length || 0;
+            const totalConsultations = consultations?.length || 1;
+
+            const documentationData = [
+                { name: 'Completed', value: Math.round((completed / totalConsultations) * 100) },
+                { name: 'AI Review', value: Math.round((aiReview / totalConsultations) * 100) },
+                { name: 'Draft', value: Math.round((draft / totalConsultations) * 100) },
+            ];
+
+            // Fetch recent consultations for activity
+            const { data: recentConsultations } = await supabase
+                .from('consultations')
+                .select('id, consultation_date, status, patients(full_name)')
+                .eq('clinic_id', clinicId)
+                .order('consultation_date', { ascending: false })
+                .limit(3);
+
+            const recentActivity = recentConsultations?.map((c) => {
+                const patientName = (c.patients as any)?.full_name || 'Unknown';
+                let message = 'Consultation updated';
+                let type = 'consultation';
+
+                if (c.status === 'completed') {
+                    message = 'Consultation completed';
+                    type = 'completed';
+                } else if (c.status === 'ai_review' || c.status === 'pending') {
+                    message = 'AI note ready for review';
+                    type = 'review';
+                }
+
+                const time = c.consultation_date
+                    ? new Date(c.consultation_date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                    : 'now';
+
+                return {
+                    id: c.id,
+                    message,
+                    patient: patientName,
+                    time,
+                    type,
+                };
+            }) || [];
+
+            const upcomingAppointments = (appointments || []).slice(0, 3).map((appointment) => ({
+                id: appointment.id,
+                patientName: (appointment.patients as any)?.full_name || 'Unknown patient',
+                time: `${appointment.appointment_date ? new Date(appointment.appointment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''} ${appointment.appointment_time || ''}`,
+                type: appointment.appointment_type || 'Consultation',
+                status: appointment.status || 'Scheduled',
+            }));
+
+            setStats({
+                totalPatients: totalPatients || 0,
+                thisWeekConsultations: consultations?.length || 0,
+                aiDrafts: aiReview,
+                completedRate: Math.round((completed / totalConsultations) * 100) || 0,
+                todayAppointments: appointments?.filter((appointment) => appointment.appointment_date === new Date().toISOString().slice(0, 10)).length || 0,
+                pendingPrescriptions: pendingPrescriptionsCount || pendingPrescriptionsData?.length || 0,
+                consultationData,
+                documentationData,
+                recentActivity,
+                upcomingAppointments,
+            });
+        } catch (error) {
+            console.error('Failed to load dashboard data:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     if (path === '/dashboard') {
         return (
             <main className="min-h-screen bg-slate-50">
@@ -107,7 +291,7 @@ export function ClinicPage({ path }: { path: string }) {
                             </p>
 
                             <p className="mt-1 text-2xl font-bold text-slate-900">
-                                248
+                                {loading ? '—' : stats.totalPatients}
                             </p>
                         </div>
 
@@ -121,7 +305,7 @@ export function ClinicPage({ path }: { path: string }) {
                             </p>
 
                             <p className="mt-1 text-2xl font-bold text-slate-900">
-                                72
+                                {loading ? '—' : stats.thisWeekConsultations}
                             </p>
 
                             <p className="mt-1 text-xs text-slate-400">
@@ -139,7 +323,7 @@ export function ClinicPage({ path }: { path: string }) {
                             </p>
 
                             <p className="mt-1 text-2xl font-bold text-slate-900">
-                                18
+                                {loading ? '—' : stats.aiDrafts}
                             </p>
 
                             <p className="mt-1 text-xs text-slate-400">
@@ -157,11 +341,47 @@ export function ClinicPage({ path }: { path: string }) {
                             </p>
 
                             <p className="mt-1 text-2xl font-bold text-slate-900">
-                                72%
+                                {loading ? '—' : `${stats.completedRate}%`}
                             </p>
 
                             <p className="mt-1 text-xs text-slate-400">
                                 Documentation rate
+                            </p>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                                <CalendarDays size={19} />
+                            </div>
+
+                            <p className="mt-5 text-sm text-slate-500">
+                                Today visits
+                            </p>
+
+                            <p className="mt-1 text-2xl font-bold text-slate-900">
+                                {loading ? '—' : stats.todayAppointments}
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-400">
+                                Scheduled today
+                            </p>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                                <ClipboardList size={19} />
+                            </div>
+
+                            <p className="mt-5 text-sm text-slate-500">
+                                Pending scripts
+                            </p>
+
+                            <p className="mt-1 text-2xl font-bold text-slate-900">
+                                {loading ? '—' : stats.pendingPrescriptions}
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-400">
+                                Draft prescriptions
                             </p>
                         </div>
 
@@ -191,7 +411,7 @@ export function ClinicPage({ path }: { path: string }) {
 
                             <div className="mt-6 h-[280px]">
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <AreaChart data={consultationData}>
+                                    <AreaChart data={loading ? [] : stats.consultationData}>
                                         <defs>
                                             <linearGradient
                                                 id="consultationGradient"
@@ -266,7 +486,7 @@ export function ClinicPage({ path }: { path: string }) {
                             <div className="mt-6 h-[220px]">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart
-                                        data={documentationData}
+                                        data={loading ? [] : stats.documentationData}
                                         layout="vertical"
                                         margin={{
                                             left: 10,
@@ -307,38 +527,57 @@ export function ClinicPage({ path }: { path: string }) {
                             </div>
 
                             <div className="mt-2 space-y-3">
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500">
-                                        Completed
-                                    </span>
-                                    <span className="font-semibold text-slate-900">
-                                        72%
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500">
-                                        AI review
-                                    </span>
-                                    <span className="font-semibold text-slate-900">
-                                        18%
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500">
-                                        Draft
-                                    </span>
-                                    <span className="font-semibold text-slate-900">
-                                        10%
-                                    </span>
-                                </div>
+                                {stats.documentationData.map((item, idx) => (
+                                    <div key={idx} className="flex items-center justify-between text-sm">
+                                        <span className="text-slate-500">
+                                            {item.name}
+                                        </span>
+                                        <span className="font-semibold text-slate-900">
+                                            {loading ? '—' : `${item.value}%`}
+                                        </span>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     </section>
 
                     {/* Bottom Section */}
                     <section className="mt-6 grid gap-6 lg:grid-cols-3">
+
+                        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h2 className="font-bold text-slate-900">
+                                        Upcoming visits
+                                    </h2>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Next appointments today
+                                    </p>
+                                </div>
+                                <CalendarDays size={18} className="text-slate-400" />
+                            </div>
+
+                            <div className="mt-5 space-y-4">
+                                {loading ? (
+                                    <p className="text-xs text-slate-400">Loading schedule...</p>
+                                ) : stats.upcomingAppointments.length > 0 ? (
+                                    stats.upcomingAppointments.map((appointment) => (
+                                        <div key={appointment.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="text-sm font-semibold text-slate-800">{appointment.patientName}</p>
+                                                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                                                    {appointment.status}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1 text-xs text-slate-500">{appointment.type}</p>
+                                            <p className="mt-2 text-xs font-medium text-slate-700">{appointment.time}</p>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <p className="text-xs text-slate-400">No upcoming appointments.</p>
+                                )}
+                            </div>
+                        </div>
 
                         {/* Start Clinic Day */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
@@ -425,49 +664,33 @@ export function ClinicPage({ path }: { path: string }) {
                             </div>
 
                             <div className="mt-5 space-y-5">
+                                {loading ? (
+                                    <p className="text-xs text-slate-400">Loading activity...</p>
+                                ) : stats.recentActivity.length > 0 ? (
+                                    stats.recentActivity.map((activity) => (
+                                        <div key={activity.id} className="flex gap-3">
+                                            <div className={`mt-1 h-2 w-2 rounded-full ${
+                                                activity.type === 'completed'
+                                                    ? 'bg-blue-600'
+                                                    : activity.type === 'review'
+                                                    ? 'bg-violet-500'
+                                                    : 'bg-emerald-500'
+                                            }`} />
 
-                                <div className="flex gap-3">
-                                    <div className="mt-1 h-2 w-2 rounded-full bg-blue-600" />
+                                            <div>
+                                                <p className="text-sm font-medium text-slate-800">
+                                                    {activity.message}
+                                                </p>
 
-                                    <div>
-                                        <p className="text-sm font-medium text-slate-800">
-                                            Consultation completed
-                                        </p>
-
-                                        <p className="mt-1 text-xs text-slate-400">
-                                            Rahul Kumar · 5 min ago
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex gap-3">
-                                    <div className="mt-1 h-2 w-2 rounded-full bg-violet-500" />
-
-                                    <div>
-                                        <p className="text-sm font-medium text-slate-800">
-                                            AI note ready for review
-                                        </p>
-
-                                        <p className="mt-1 text-xs text-slate-400">
-                                            Priya Sharma · 18 min ago
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex gap-3">
-                                    <div className="mt-1 h-2 w-2 rounded-full bg-emerald-500" />
-
-                                    <div>
-                                        <p className="text-sm font-medium text-slate-800">
-                                            Prescription approved
-                                        </p>
-
-                                        <p className="mt-1 text-xs text-slate-400">
-                                            Amit Singh · 32 min ago
-                                        </p>
-                                    </div>
-                                </div>
-
+                                                <p className="mt-1 text-xs text-slate-400">
+                                                    {activity.patient} · {activity.time}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <p className="text-xs text-slate-400">No recent activity</p>
+                                )}
                             </div>
                         </div>
                     </section>

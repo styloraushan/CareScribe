@@ -1,6 +1,6 @@
 import React from 'react';
 import { LandingPage } from './LandingPage';
-import { App as CareScribeApp } from './App';
+import App from './App';
 
 /**
  * Example Router configuration that includes:
@@ -37,7 +37,7 @@ export const Router: React.FC = () => {
   }
 
   // Route to CareScribe app for all other paths
-  return <CareScribeApp />;
+  return <App />;
 };
 
 /**

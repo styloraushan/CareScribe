@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Activity,
   CalendarPlus,
@@ -7,34 +8,37 @@ import {
   Settings,
   Stethoscope,
   Users,
+  X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 export function ClinicSidebar() {
+  const [qrUrl, setQrUrl] = useState("");
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied">("idle");
   const active = window.location.pathname;
   const go = (path: string) => window.location.assign(path);
   const logout = async () => {
     await supabase?.auth.signOut();
     window.location.assign("/");
   };
-  const appointment = () =>
-    window.alert(
-      "Appointments are coming next. Select a patient from the registry first.",
-    );
+  const appointment = () => {
+    window.location.assign("/appointment");
+  };
   const qr = async () => {
-    const { data } = await supabase!
-      .from("clinic_members")
-      .select("clinics(registration_token)")
-      .limit(1)
-      .single();
-    const token = (
-      data?.clinics as unknown as { registration_token?: string } | null
-    )?.registration_token;
-    if (token) {
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/register/${token}`,
-      );
-      window.alert("Patient registration link copied.");
+    window.location.assign("/qrregistration");
+  };
+
+  const copyQrLink = async () => {
+    if (!qrUrl) return;
+
+    try {
+      await navigator.clipboard.writeText(qrUrl);
+      setCopyState("copied");
+      window.setTimeout(() => setCopyState("idle"), 1800);
+    } catch (error) {
+      console.error("Failed to copy registration link:", error);
+      window.alert("Unable to copy link. Please copy the URL manually.");
     }
   };
   const item = (path: string, label: string, Icon: typeof Activity) => (
@@ -86,6 +90,50 @@ export function ClinicSidebar() {
         <LogOut size={17} />
         Logout
       </button>
+
+      {qrModalOpen && (
+        <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Patient registration QR</h2>
+              <p className="text-xs text-slate-500">Scan or copy the clinic registration link</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setQrModalOpen(false)}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100"
+              aria-label="Close QR registration"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="grid gap-4 p-4">
+            <div className="flex justify-center rounded-2xl border border-slate-200 bg-slate-50 p-3">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=10&data=${encodeURIComponent(qrUrl)}`}
+                alt="Patient registration QR code"
+                className="h-40 w-40 rounded-xl bg-white p-2"
+              />
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Registration link</p>
+              <p className="mt-1 break-all text-xs font-medium text-slate-700">{qrUrl}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={copyQrLink}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              <QrCode size={16} />
+              {copyState === "copied" ? "Link copied" : "Copy link"}
+            </button>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

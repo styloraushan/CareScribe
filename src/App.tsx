@@ -24,6 +24,23 @@ import { ClinicSidebar } from './components/ClinicSidebar';
 
 const EMPTY_CONSULTATION: ConsultationCase = { id: '', title: 'New consultation', audioDurationSeconds: 0, patient: { name: '', age: 0, gender: '', consultationId: '', date: '', chiefComplaintSummary: '' }, dialogue: [], medicalTerms: [], clinicalExtraction: { chiefComplaint: [], duration: 'Not documented', symptoms: [], negativeSymptoms: [], vitals: { temperature: 'Not documented', bp: 'Not documented' }, medicalHistory: 'Not documented', allergies: 'Not documented' }, initialSoap: { subjective: '', objective: '', assessment: '', plan: '' }, initialPrescription: [] };
 
+const calculateAge = (dateOfBirth?: string | null) => {
+  if (!dateOfBirth) return 0;
+
+  const birthDate = new Date(dateOfBirth);
+  if (Number.isNaN(birthDate.getTime())) return 0;
+
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDifference = today.getMonth() - birthDate.getMonth();
+
+  if (monthDifference < 0 || (monthDifference === 0 && today.getDate() < birthDate.getDate())) {
+    age -= 1;
+  }
+
+  return age;
+};
+
 export default function App() {
   const [currentCase, setCurrentCase] = useState<ConsultationCase>(EMPTY_CONSULTATION);
   const [currentStep, setCurrentStep] = useState<StepId>('audio');
@@ -32,12 +49,31 @@ export default function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isAppLoading, setIsAppLoading] = useState(true);
   const [workspace, setWorkspace] = useState({ clinicName: '', doctorName: '', logoUrl: '' });
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState<string | null>(null);
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
   useEffect(() => {
     const saved = sessionStorage.getItem('CareScribe_selected_patient');
     if (!saved) return;
-    const patient = JSON.parse(saved) as { id: string; full_name: string; gender?: string | null };
-    setCurrentCase((previous) => ({ ...previous, patient: { ...previous.patient, name: patient.full_name, gender: patient.gender || '', consultationId: patient.id } }));
+    const patient = JSON.parse(saved) as {
+      id: string;
+      full_name: string;
+      gender?: string | null;
+      date_of_birth?: string | null;
+    };
+    setSelectedPatientId(patient.id);
+    setCurrentCase((previous) => ({
+      ...previous,
+      patient: {
+        ...previous.patient,
+        name: patient.full_name,
+        age: calculateAge(patient.date_of_birth),
+        gender: patient.gender || '',
+      },
+    }));
+
+    const appointmentId = sessionStorage.getItem('CareScribe_selected_appointment_id');
+    setSelectedAppointmentId(appointmentId);
   }, []);
 
   useEffect(() => {
@@ -104,6 +140,8 @@ export default function App() {
 
   // Reset current consultation
   const handleReset = () => {
+    sessionStorage.removeItem('CareScribe_selected_appointment_id');
+    setSelectedAppointmentId(null);
     setCurrentStep('audio');
     setCompletedSteps([]);
     setCurrentCase(EMPTY_CONSULTATION);
@@ -226,13 +264,142 @@ export default function App() {
     addToast('success', 'Prescription Approved', 'Consultation ready for final sign-off & EHR export.');
   };
 
+  const persistConsultation = async (status: 'Saved' | 'Completed') => {
+    if (!supabase) {
+      addToast('error', 'Save failed', 'Supabase is not configured for this clinic.');
+      return false;
+    }
+
+    if (!selectedPatientId) {
+      addToast('error', 'Save failed', 'No patient record is attached to this consultation.');
+      return false;
+    }
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      addToast('error', 'Save failed', 'You must be signed in to save a consultation.');
+      return false;
+    }
+
+    const { data: membership } = await supabase
+      .from('clinic_members')
+      .select('clinic_id')
+      .eq('user_id', user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (!membership?.clinic_id) {
+      addToast('error', 'Save failed', 'This user is not attached to a clinic.');
+      return false;
+    }
+
+    const { data: currentDoctor } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!currentDoctor?.id) {
+      addToast('error', 'Save failed', 'Doctor profile was not found.');
+      return false;
+    }
+
+    const { error: consultationError } = await supabase.from('consultations').insert({
+      clinic_id: membership.clinic_id,
+      patient_id: selectedPatientId,
+      doctor_id: currentDoctor.id,
+      appointment_id: selectedAppointmentId,
+      title: currentCase.title || 'Consultation',
+      summary:
+        currentCase.patient.chiefComplaintSummary ||
+        soapData.assessment ||
+        currentCase.clinicalExtraction.chiefComplaint.join(', ') ||
+        'Consultation summary',
+      consultation_date: new Date().toISOString(),
+      soap_note: {
+        subjective: soapData.subjective,
+        objective: soapData.objective,
+        assessment: soapData.assessment,
+        plan: soapData.plan,
+        approvedAt: soapData.approvedAt,
+        clinicianName: soapData.clinicianName,
+        isApproved: soapData.isApproved,
+      },
+      prescription_items: prescriptionItems,
+      status,
+    });
+
+    if (consultationError) {
+      addToast('error', 'Save failed', consultationError.message);
+      return false;
+    }
+
+    const normalizedMedications = prescriptionItems.map((item) => ({
+      name: item.medicine,
+      dosage: item.dosage,
+      frequency: item.frequency,
+      duration: item.duration,
+    }));
+
+    const instructions = prescriptionItems
+      .map((item) => item.instructions?.trim())
+      .filter((instruction): instruction is string => Boolean(instruction && instruction.length > 0))
+      .join(' • ');
+
+    const { error: prescriptionError } = await supabase.from('prescriptions').insert({
+      clinic_id: membership.clinic_id,
+      patient_id: selectedPatientId,
+      doctor_id: currentDoctor.id,
+      status: isPrescriptionApproved ? 'Approved' : 'Draft',
+      medications: normalizedMedications,
+      instructions: instructions || 'No specific instructions provided.',
+    });
+
+    if (prescriptionError) {
+      addToast('error', 'Prescription save failed', prescriptionError.message);
+      return false;
+    }
+
+    if (selectedAppointmentId) {
+      const { error: appointmentError } = await supabase
+        .from('appointments')
+        .update({ status: status === 'Completed' ? 'Completed' : 'Checked In' })
+        .eq('id', selectedAppointmentId);
+
+      if (appointmentError) {
+        addToast('error', 'Appointment update failed', appointmentError.message);
+        return false;
+      }
+    }
+
+    return true;
+  };
+
   // Save consultation
-  const handleSaveConsultation = () => {
-    addToast('success', 'Consultation Saved', 'Record # ' + currentCase.patient.consultationId + ' saved.');
+  const handleSaveConsultation = async () => {
+    const didSave = await persistConsultation('Saved');
+
+    if (!didSave) {
+      return;
+    }
+
+    const successMessage = selectedAppointmentId
+      ? 'Record # ' + currentCase.patient.consultationId + ' saved for appointment ' + selectedAppointmentId + '.'
+      : 'Record # ' + currentCase.patient.consultationId + ' saved.';
+    addToast('success', 'Consultation Saved', successMessage);
   };
 
   // Final Complete
-  const handleCompleteConsultation = () => {
+  const handleCompleteConsultation = async () => {
+    const didSave = await persistConsultation('Completed');
+
+    if (!didSave) {
+      return;
+    }
+
     setCompletedSteps((prev) =>
       Array.from(
         new Set([
