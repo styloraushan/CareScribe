@@ -56,6 +56,38 @@ export const MedicalTermHighlighter: React.FC<MedicalTermHighlighterProps> = ({
     ? medicalTerms
     : medicalTerms.filter((t) => t.category === filterCategory);
 
+  const chiefComplaints = Array.from(
+    new Map(
+      medicalTerms
+        .filter((term) => term.category === 'Chief Complaint')
+        .map((term) => [term.term.toLowerCase(), term])
+    ).values()
+  );
+
+  const associatedSymptoms = Array.from(
+    new Map(
+      medicalTerms
+        .filter((term) => term.category === 'Associated Symptom')
+        .map((term) => [term.term.toLowerCase(), term])
+    ).values()
+  );
+
+  const durationTerms = Array.from(
+    new Map(
+      medicalTerms
+        .filter((term) => term.category === 'Duration')
+        .map((term) => [term.term.toLowerCase(), term])
+    ).values()
+  );
+
+  const negativeTerms = Array.from(
+    new Map(
+      medicalTerms
+        .filter((term) => term.category === 'Pertinent Negative')
+        .map((term) => [term.term.toLowerCase(), term])
+    ).values()
+  );
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto">
       {/* Left Column: AI Processing Status & Detected Medical Terms Insight Panel */}
@@ -187,38 +219,64 @@ export const MedicalTermHighlighter: React.FC<MedicalTermHighlighterProps> = ({
               Synthesized Clinical Findings
             </h4>
 
-            <div className="space-y-2 text-sm text-slate-800 leading-relaxed">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-600">Patient reports:</span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-red-100/80 text-red-900 border border-red-200 font-semibold text-xs">
-                  [fever]
-                </span>
-                <span className="text-slate-600">for</span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-blue-100/80 text-blue-900 border border-blue-200 font-semibold text-xs">
-                  [2 days]
-                </span>
-              </div>
+            {chiefComplaints.length === 0 && associatedSymptoms.length === 0 && durationTerms.length === 0 && negativeTerms.length === 0 ? (
+              <p className="text-sm text-slate-500">No clinical terms extracted yet.</p>
+            ) : (
+              <div className="space-y-2 text-sm text-slate-800 leading-relaxed">
+                {chiefComplaints.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-600">Patient reports:</span>
+                    {chiefComplaints.slice(0, 3).map((term) => (
+                      <span
+                        key={term.id}
+                        className="px-2.5 py-0.5 rounded-lg bg-red-100/80 text-red-900 border border-red-200 font-semibold text-xs"
+                      >
+                        [{term.term}]
+                      </span>
+                    ))}
+                    {durationTerms.length > 0 && (
+                      <span className="text-slate-600">for</span>
+                    )}
+                    {durationTerms.slice(0, 2).map((term) => (
+                      <span
+                        key={term.id}
+                        className="px-2.5 py-0.5 rounded-lg bg-blue-100/80 text-blue-900 border border-blue-200 font-semibold text-xs"
+                      >
+                        [{term.term}]
+                      </span>
+                    ))}
+                  </div>
+                )}
 
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-600">associated with:</span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-amber-100/80 text-amber-900 border border-amber-200 font-semibold text-xs">
-                  [headache]
-                </span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-amber-100/80 text-amber-900 border border-amber-200 font-semibold text-xs">
-                  [body ache]
-                </span>
-              </div>
+                {associatedSymptoms.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-600">Associated with:</span>
+                    {associatedSymptoms.slice(0, 4).map((term) => (
+                      <span
+                        key={term.id}
+                        className="px-2.5 py-0.5 rounded-lg bg-amber-100/80 text-amber-900 border border-amber-200 font-semibold text-xs"
+                      >
+                        [{term.term}]
+                      </span>
+                    ))}
+                  </div>
+                )}
 
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-600">Pertinent Negatives:</span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-purple-100/80 text-purple-900 border border-purple-200 font-semibold text-xs">
-                  No: [cough]
-                </span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-purple-100/80 text-purple-900 border border-purple-200 font-semibold text-xs">
-                  No: [sore throat]
-                </span>
+                {negativeTerms.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-600">Pertinent negatives:</span>
+                    {negativeTerms.slice(0, 4).map((term) => (
+                      <span
+                        key={term.id}
+                        className="px-2.5 py-0.5 rounded-lg bg-purple-100/80 text-purple-900 border border-purple-200 font-semibold text-xs"
+                      >
+                        No: [{term.term}]
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
           </div>
 
           {/* Full Dialogue with In-Text Term Badges */}
