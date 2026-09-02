@@ -129,6 +129,8 @@ export const SOAPEditor: React.FC<SOAPEditorProps> = ({
               title="Important Notice"
               message="AI-generated draft. Please review all information before approving."
               isApproved={soapData.isApproved}
+              clinicianName={soapData.clinicianName}
+              approvedAt={soapData.approvedAt}
               onApprove={!soapData.isApproved ? onApprove : undefined}
               approveLabel="Approve SOAP"
             />

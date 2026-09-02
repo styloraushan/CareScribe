@@ -36,6 +36,9 @@ export const FinalReview: React.FC<FinalReviewProps> = ({
 }) => {
   const [isSaved, setIsSaved] = useState(false);
   const [isCompletedModal, setIsCompletedModal] = useState(false);
+  const approvedAt = soapData.approvedAt
+    ? new Date(soapData.approvedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : 'Not approved yet';
 
   const handleSaveClick = () => {
     setIsSaved(true);
@@ -225,11 +228,11 @@ export const FinalReview: React.FC<FinalReviewProps> = ({
           <div className="pt-4 border-t border-slate-100 text-xs text-slate-600 space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Prescribing Clinician:</span>
-              <span className="font-bold text-slate-800">Dr. Sharma, MD</span>
+              <span className="font-bold text-slate-800">{soapData.clinicianName || 'Not available'}</span>
             </div>
             <div className="flex items-center justify-between font-mono text-[11px]">
               <span className="text-slate-400">Timestamp:</span>
-              <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              <span>{approvedAt}</span>
             </div>
           </div>
         </div>

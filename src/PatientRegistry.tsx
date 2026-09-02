@@ -431,6 +431,76 @@ export function PatientRegistry() {
         pdf.save(fileName);
     };
 
+    const exportMedicalRecordPdf = (patient: Patient, consultation: ConsultationRow) => {
+        const soap = consultation.soap_note || {};
+        const visitDate = consultation.consultation_date ? new Date(consultation.consultation_date) : new Date();
+        const formattedDate = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(visitDate);
+        const safeName = patient.full_name.replace(/[^a-zA-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+        const items = Array.isArray(consultation.prescription_items) ? consultation.prescription_items.map((item: any) => ({
+            medicine: String(item?.medicine ?? item?.name ?? 'Medicine'), dosage: String(item?.dosage ?? 'Not specified'),
+            frequency: String(item?.frequency ?? 'Not specified'), duration: String(item?.duration ?? 'Not specified'),
+            instructions: String(item?.instructions ?? item?.notes ?? 'As directed'),
+        })) : [];
+        const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const margin = 42;
+        const contentWidth = pageWidth - margin * 2;
+        const green: [number, number, number] = [5, 126, 104];
+        const ink: [number, number, number] = [25, 42, 48];
+        const muted: [number, number, number] = [100, 116, 139];
+        let y = 112;
+        const clean = (value?: string | null) => (value || 'Not provided').replace(/\s+/g, ' ').trim();
+        const header = (continued = false) => {
+            pdf.setFillColor(...green); pdf.roundedRect(margin, 30, contentWidth, 60, 10, 10, 'F');
+            pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(22); pdf.text('CareScribe', margin + 18, 58);
+            pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.text(continued ? 'Medical Visit Record - Continued' : 'Medical Visit Record', margin + 18, 75);
+            pdf.setFont('helvetica', 'bold'); pdf.text('Visit Date', pageWidth - margin - 18, 53, { align: 'right' });
+            pdf.setFont('helvetica', 'normal'); pdf.text(formattedDate, pageWidth - margin - 18, 69, { align: 'right' }); y = 112;
+        };
+        const nextPage = () => { pdf.addPage(); header(true); };
+        const space = (height: number) => { if (y + height > pageHeight - 55) nextPage(); };
+        const title = (text: string) => {
+            space(34); pdf.setFillColor(236, 253, 245); pdf.roundedRect(margin, y, contentWidth, 26, 6, 6, 'F');
+            pdf.setTextColor(...green); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text(text.toUpperCase(), margin + 12, y + 17); y += 38;
+        };
+        const note = (letter: string, label: string, value?: string | null) => {
+            const lines = pdf.splitTextToSize(clean(value), contentWidth - 48) as string[];
+            const height = Math.max(60, lines.length * 12 + 35); space(height + 10);
+            pdf.setFillColor(240, 253, 250); pdf.circle(margin + 13, y + 13, 13, 'F');
+            pdf.setTextColor(...green); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.text(letter, margin + 13, y + 17, { align: 'center' });
+            pdf.setTextColor(...ink); pdf.setFontSize(10); pdf.text(label, margin + 36, y + 8);
+            pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); pdf.setTextColor(51, 65, 85);
+            pdf.text(lines, margin + 36, y + 25, { maxWidth: contentWidth - 48, lineHeightFactor: 1.25 }); y += height + 8;
+        };
+        header(); title('Patient');
+        const details = [['Name', patient.full_name || 'Not specified'], ['Date of birth', patient.date_of_birth || 'Not specified'], ['Gender', patient.gender || 'Not specified'], ['Contact', patient.phone || 'Not specified'], ['Visit date', formattedDate], ['Type', consultation.title || consultation.status || 'Consultation']];
+        const cellWidth = contentWidth / 3;
+        details.forEach(([label, value], index) => {
+            const x = margin + (index % 3) * cellWidth; const cellY = y + Math.floor(index / 3) * 48;
+            pdf.setDrawColor(226, 232, 240); pdf.setLineWidth(0.5); pdf.rect(x, cellY, cellWidth, 48);
+            pdf.setTextColor(...muted); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.text(label.toUpperCase(), x + 10, cellY + 14);
+            pdf.setTextColor(...ink); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.text(pdf.splitTextToSize(value, cellWidth - 20), x + 10, cellY + 30, { maxWidth: cellWidth - 20 });
+        });
+        y += 114; title('Clinical notes'); note('S', 'Subjective', soap.subjective); note('O', 'Objective', soap.objective); note('A', 'Assessment', soap.assessment); note('P', 'Plan', soap.plan); title('Prescriptions');
+        if (!items.length) { pdf.setTextColor(...muted); pdf.setFont('helvetica', 'italic'); pdf.setFontSize(9.5); pdf.text('No medications prescribed for this consultation.', margin, y + 4); y += 24; }
+        items.forEach((item, index) => {
+            const instructions = pdf.splitTextToSize(item.instructions, contentWidth - 24) as string[]; const cardHeight = Math.max(84, 61 + instructions.length * 11); space(cardHeight + 10);
+            pdf.setDrawColor(209, 250, 229); pdf.setLineWidth(0.8); pdf.roundedRect(margin, y, contentWidth, cardHeight, 8, 8, 'S');
+            pdf.setFillColor(236, 253, 245); pdf.roundedRect(margin, y, 48, 28, 8, 8, 'F'); pdf.setTextColor(...green); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text(`Rx ${index + 1}`, margin + 24, y + 18, { align: 'center' });
+            pdf.setTextColor(...ink); pdf.setFontSize(11); pdf.text(item.medicine, margin + 60, y + 18);
+            [['Dosage', item.dosage], ['Frequency', item.frequency], ['Duration', item.duration]].forEach(([label, value], i) => {
+                const x = margin + 12 + i * ((contentWidth - 24) / 3); const width = (contentWidth - 24) / 3;
+                pdf.setTextColor(...muted); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.text(label.toUpperCase(), x, y + 43);
+                pdf.setTextColor(...ink); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.text(pdf.splitTextToSize(value, width - 8), x, y + 56, { maxWidth: width - 8 });
+            });
+            pdf.setTextColor(51, 65, 85); pdf.setFontSize(8.5); pdf.text(instructions, margin + 12, y + 76, { maxWidth: contentWidth - 24, lineHeightFactor: 1.2 }); y += cardHeight + 10;
+        });
+        const pages = pdf.getNumberOfPages();
+        for (let page = 1; page <= pages; page++) { pdf.setPage(page); pdf.setDrawColor(226, 232, 240); pdf.line(margin, pageHeight - 35, pageWidth - margin, pageHeight - 35); pdf.setTextColor(...muted); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.text('Confidential medical record - CareScribe - Do not share with others', margin, pageHeight - 20); pdf.text(`${page} / ${pages}`, pageWidth - margin, pageHeight - 20, { align: 'right' }); }
+        pdf.save(`visit-${safeName || 'patient'}-${formattedDate.replace(/\s+/g, '-')}.pdf`);
+    };
+
     const closePatientModal = () => {
         setShow(false);
         setEditingPatient(null);
@@ -1145,7 +1215,7 @@ export function PatientRegistry() {
                                                             type="button"
                                                             disabled={!hasSoap}
                                                             title={hasSoap ? 'Print SOAP note as PDF' : 'Available after SOAP note is generated'}
-                                                            onClick={() => hasSoap && exportSoapPdf(p, consultation!)}
+                                                            onClick={() => hasSoap && exportMedicalRecordPdf(p, consultation!)}
                                                             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${hasSoap ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50' : 'border-slate-200 bg-slate-50 text-slate-400'}`}
                                                         >
                                                             <Download size={13} />
@@ -1397,7 +1467,7 @@ export function PatientRegistry() {
                                             <button
                                                 type="button"
                                                 disabled={!hasSoap}
-                                                onClick={() => hasSoap && exportSoapPdf(p, consultation!)}
+                                                onClick={() => hasSoap && exportMedicalRecordPdf(p, consultation!)}
                                                 className={`inline-flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium ${hasSoap ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50' : 'border-slate-200 bg-white text-slate-400'}`}
                                             >
                                                 <Download size={13} />
@@ -1716,7 +1786,7 @@ export function PatientRegistry() {
                                 <div className="flex items-center gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => exportSoapPdf(soapPreview.patient, soapPreview.consultation)}
+                                        onClick={() => exportMedicalRecordPdf(soapPreview.patient, soapPreview.consultation)}
                                         className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
                                     >
                                         PDF

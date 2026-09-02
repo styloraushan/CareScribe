@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Phone, Save, AlertCircle, CheckCircle, Loader, Building2, Mail, MapPin, Stethoscope, Lock } from 'lucide-react';
+import { User, UserPlus, Phone, Save, AlertCircle, CheckCircle, Loader, Building2, Mail, MapPin, Stethoscope, Lock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 interface ProfileData {
@@ -50,6 +50,8 @@ export const ProfileSettings: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingClinic, setIsSavingClinic] = useState(false);
+  const [doctorEmail, setDoctorEmail] = useState('');
+  const [isAddingDoctor, setIsAddingDoctor] = useState(false);
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
   const [isClinicOwner, setIsClinicOwner] = useState(false);
@@ -236,6 +238,43 @@ export const ProfileSettings: React.FC = () => {
       setError('An unexpected error occurred');
     } finally {
       setIsSavingClinic(false);
+    }
+  };
+
+  const handleAddDoctor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isClinicOwner) {
+      setError('Only clinic owners can add doctors.');
+      return;
+    }
+
+    const email = doctorEmail.trim();
+    if (!email) {
+      setError('Enter the doctor\'s email address.');
+      return;
+    }
+
+    setIsAddingDoctor(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      const { error: addDoctorError } = await supabase!
+        .rpc('add_clinic_doctor_by_email', { p_email: email });
+
+      if (addDoctorError) {
+        setError(addDoctorError.message);
+        return;
+      }
+
+      setDoctorEmail('');
+      setSuccess('Doctor added to the clinic successfully.');
+      setTimeout(() => setSuccess(''), 4000);
+    } catch (err) {
+      console.error('Unexpected error adding doctor:', err);
+      setError('Unable to add the doctor. Please try again.');
+    } finally {
+      setIsAddingDoctor(false);
     }
   };
 
@@ -543,6 +582,41 @@ export const ProfileSettings: React.FC = () => {
             )}
           </div>
         </form>
+
+        {isClinicOwner && (
+          <form onSubmit={handleAddDoctor} className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mb-2 flex items-center gap-2">
+              <UserPlus className="h-5 w-5 text-slate-600" />
+              <h2 className="text-lg font-semibold text-slate-900">Clinic Doctors</h2>
+            </div>
+            <p className="mb-5 text-sm text-slate-600">
+              Add a doctor who already has a CareScribe account. They will receive member access to this clinic.
+            </p>
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="flex-1">
+                <label htmlFor="doctor_email" className="sr-only">Doctor email address</label>
+                <input
+                  id="doctor_email"
+                  type="email"
+                  value={doctorEmail}
+                  onChange={(e) => setDoctorEmail(e.target.value)}
+                  placeholder="doctor@example.com"
+                  required
+                  className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isAddingDoctor}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isAddingDoctor ? <Loader className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                {isAddingDoctor ? 'Adding...' : 'Add doctor'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </main>
   );

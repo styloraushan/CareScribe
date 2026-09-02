@@ -216,8 +216,8 @@ export default function App() {
     setSoapData((prev) => ({
       ...prev,
       isApproved: true,
-      approvedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      clinicianName: 'Dr. Sharma, MD',
+      approvedAt: new Date().toISOString(),
+      clinicianName: workspace.doctorName || 'Clinician',
     }));
     setCompletedSteps((prev) =>
       Array.from(

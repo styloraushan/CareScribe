@@ -57,7 +57,7 @@ export const MedicalTermHighlighter: React.FC<MedicalTermHighlighterProps> = ({
     : medicalTerms.filter((t) => t.category === filterCategory);
 
   const chiefComplaints = Array.from(
-    new Map(
+    new Map<string, MedicalTermItem>(
       medicalTerms
         .filter((term) => term.category === 'Chief Complaint')
         .map((term) => [term.term.toLowerCase(), term])
@@ -65,7 +65,7 @@ export const MedicalTermHighlighter: React.FC<MedicalTermHighlighterProps> = ({
   );
 
   const associatedSymptoms = Array.from(
-    new Map(
+    new Map<string, MedicalTermItem>(
       medicalTerms
         .filter((term) => term.category === 'Associated Symptom')
         .map((term) => [term.term.toLowerCase(), term])
@@ -73,7 +73,7 @@ export const MedicalTermHighlighter: React.FC<MedicalTermHighlighterProps> = ({
   );
 
   const durationTerms = Array.from(
-    new Map(
+    new Map<string, MedicalTermItem>(
       medicalTerms
         .filter((term) => term.category === 'Duration')
         .map((term) => [term.term.toLowerCase(), term])
@@ -81,7 +81,7 @@ export const MedicalTermHighlighter: React.FC<MedicalTermHighlighterProps> = ({
   );
 
   const negativeTerms = Array.from(
-    new Map(
+    new Map<string, MedicalTermItem>(
       medicalTerms
         .filter((term) => term.category === 'Pertinent Negative')
         .map((term) => [term.term.toLowerCase(), term])
